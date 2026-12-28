@@ -2,6 +2,22 @@
 
 Visualizador do centro de Santa Isabel com React, TypeScript, MapLibre GL JS e Three.js. Usa os dados já baixados em `research/santa-isabel`, sem chaves de API ou serviços de mapas em tempo de execução.
 
+## Publicar no Cloudflare Workers
+
+O arquivo `wrangler.jsonc` configura o Worker `citiewer` para servir a pasta `dist` como uma aplicação de página única. O Vite inclui os arquivos de `public`, com os dados e o relevo, nessa pasta.
+
+Na conexão do repositório pelo painel Cloudflare, use:
+
+- Project name: `citiewer` (igual ao nome em `wrangler.jsonc`).
+- Build command: `npm run build`.
+- Deploy command: `npx wrangler deploy`.
+- Preview command: `npx wrangler preview`.
+- Root directory: raiz do repositório, onde está `package.json`.
+
+Envie essa configuração ao repositório antes de iniciar o deploy. O build é executado no Cloudflare; adicionar esses arquivos não publica o projeto.
+
+Referência: [Cloudflare Workers para sites estáticos e SPA](https://developers.cloudflare.com/workers/static-assets/migration-guides/vercel-to-workers/static-site/).
+
 ## Executar
 
 ```powershell

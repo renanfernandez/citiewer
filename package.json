@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "prepare:data": "python scripts/prepare_data.py && npm run prepare:surfaces",
     "prepare:surfaces": "node scripts/prepare_surfaces.mjs",
