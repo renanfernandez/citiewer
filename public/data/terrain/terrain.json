@@ -1,0 +1,51 @@
+{
+  "source": "Mapzen / Tilezen Terrain Tiles",
+  "sourceUrl": "https://registry.opendata.aws/terrain-tiles/",
+  "attribution": "Terrain Tiles / Mapzen · SRTM, GMTED2010 courtesy of USGS",
+  "licenseUrl": "https://github.com/tilezen/joerd/blob/master/docs/attribution.md",
+  "retrievedAt": "2026-12-28T12:27:08.448381+00:00",
+  "zoom": 13,
+  "tileSize": 256,
+  "tileX": 3043,
+  "tileY": 4641,
+  "width": 512,
+  "height": 512,
+  "bounds": [
+    -46.2744140625,
+    -23.36242859340883,
+    -46.1865234375,
+    -23.28171917560002
+  ],
+  "encoding": "float32-le",
+  "samplesUrl": "/data/terrain/elevations.bin",
+  "tileUrl": "/data/terrain/{z}/{x}/{y}.png",
+  "pixelSizeMetersAtCenter": 17.55,
+  "cityMinElevation": 641.0,
+  "cityMaxElevation": 714.0,
+  "tiles": [
+    {
+      "x": 3043,
+      "y": 4641,
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/3043/4641.png",
+      "sha256": "b2bf24934a0572726e75ef7e9be425124eb4f82b63f0a6d74a9d8de89ff0f0f0"
+    },
+    {
+      "x": 3044,
+      "y": 4641,
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/3044/4641.png",
+      "sha256": "e24baabb0e7c6d12b2ba7da3bc151f16a5b6e2240b21ad2e967f792ae722003c"
+    },
+    {
+      "x": 3043,
+      "y": 4642,
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/3043/4642.png",
+      "sha256": "f4b71ad664c4b6f0cf6f9ba4876f6e16d490c27f72690d47227d6dc70b333409"
+    },
+    {
+      "x": 3044,
+      "y": 4642,
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/3044/4642.png",
+      "sha256": "95a84119d60307e759e8be1c67181bd2720880ccb90f354d6c632bbe2889e9df"
+    }
+  ]
+}

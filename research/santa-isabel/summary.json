@@ -1,0 +1,28 @@
+{
+  "bbox_west_south_east_north": [
+    -46.233,
+    -23.325,
+    -46.221,
+    -23.314
+  ],
+  "scope": "Geographic rectangle around the center; not an official Centro neighborhood boundary. Border-crossing features may extend beyond it.",
+  "overture_release": "2026-12-16.0",
+  "overture_buildings": 3549,
+  "overture_buildings_with_height": 0,
+  "overture_buildings_with_num_floors": 0,
+  "overture_building_sources": {
+    "Microsoft ML Buildings": 438,
+    "Google Open Buildings": 3103,
+    "OpenStreetMap": 8
+  },
+  "overture_places": 904,
+  "overture_road_segments": 336,
+  "osm_building_polygons": 8,
+  "osm_building_points": 3,
+  "osm_buildings_with_height_or_levels": 0,
+  "osm_highway_ways": 199,
+  "osm_highway_ways_with_width": 0,
+  "osm_amenities": 33,
+  "osm_shops": 9,
+  "osm_parks": 6
+}
