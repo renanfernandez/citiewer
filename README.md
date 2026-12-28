@@ -18,7 +18,33 @@ Envie essa configuração ao repositório antes de iniciar o deploy. O build é 
 
 Referência: [Cloudflare Workers para sites estáticos e SPA](https://developers.cloudflare.com/workers/static-assets/migration-guides/vercel-to-workers/static-site/).
 
-## Executar
+## Comércios e serviços nas construções
+
+O botão no cabeçalho abre a busca por nome, sem distinção de acentos ou maiúsculas, e os filtros de categoria. Os resultados e os destaques no mapa usam os mesmos filtros. A camada também pode ser desligada em "Sua perspectiva". Os resultados são apresentados em grupos de 40, com opção de carregar mais.
+
+Os cliques são nas próprias construções. Prédios com cadastros associados recebem um contorno verde no telhado; a seleção recebe um contorno dourado. Se houver vários locais associados ao mesmo prédio, o painel lista os candidatos. Os marcos históricos mantêm suas próprias fichas. Construções sem locais associados continuam abrindo as informações da maquete.
+
+Preparação: `npm run prepare:businesses` gera `public/data/businesses.json` a partir do GeoJSON local da Overture, sem consultas externas durante a navegação. `prepare:data` também executa essa etapa. A versão atual contém 903 locais, originados de 904 registros; uma duplicata de mesmo nome normalizado e endereço, a até 25 m, foi consolidada, preservando contatos e IDs de origem. Os nomes, telefones, sites, redes sociais, e-mails e atribuições disponíveis aparecem nas fichas.
+
+A associação usa posição e endereço, em `src/city/businessBuildings.ts` e `src/city/businessAddresses.ts`. A preparação preserva rua/número em texto livre, município, estado, país e CEP em `addressParts`. Abreviações como `Av.`, `R.` e `Cel.`, acentos, partículas e datas como `7 de Setembro` são normalizadas. Nomes parciais ou apenas parecidos não são aceitos; aliases só vêm dos próprios dados OSM. Uma rua e uma avenida com mesmo nome permanecem distintas.
+
+O nome precisa identificar uma única via do recorte. O ponto deve estar a até 40 m dela, sem ficar mais de 18 m além da distância à via mais próxima. A construção precisa estar a até 20 m da via informada e não ter outra via mais próxima por uma diferença maior que 10 m. Mantém-se a busca geométrica restrita a 8 m e a separação mínima de 3 m entre candidatos vizinhos. Uma associação por proximidade não pode atravessar uma rua nem usar endereço sem número. Um ponto dentro de um prédio com endereço incompatível fica sem vínculo, sem ser desviado para um vizinho.
+
+Municípios/estados/países divergentes, ruas desconhecidas ou ambíguas, coordenadas coincidentes (seis casas decimais) usadas por endereços diferentes e construções ambíguas são bloqueados. Quando a construção tem endereço OSM, divergências de rua, número e CEP conhecido também impedem o vínculo. O número nunca é estimado por sequência de lojas ou interpolação da rua. Os quatro contornos com endereço OSM são enriquecidos pela referência de origem (`record_id`), sem associação arbitrária a um prédio vizinho.
+
+Na base atual, 376 cadastros têm posição e rua compatíveis com 252 construções (203 dentro do contorno e 173 por proximidade), contra 632 na regra exclusivamente geométrica. Os 527 sem vínculo continuam na busca; o painel informa o motivo da suspensão e abre sem reposicionar a câmera na coordenada duvidosa. Nenhum dos vínculos atuais confirma o número de porta contra o endereço da construção. Essa checagem reduz associações sem suporte, mas não comprova ocupação ou atividade atual; esquinas, acessos, endereços ausentes, erros de posição e contornos aproximados ainda exigem verificação. Alturas e fachadas continuam ilustrativas.
+
+Componentes: `BusinessExplorer`, `BusinessDetails` e `DetailsPanel` (compartilhado com as fichas históricas). O catálogo é carregado separadamente pelo hook `useBusinesses`; falha no catálogo não impede o mapa de abrir. Filtrar não recria a cena Three.js. Os contornos comerciais são desenhados no mesmo sistema de coordenadas e elevações das construções, sem recalcular iluminação ou sombras.
+
+Validação: `npm run test:businesses` e `npm run typecheck`. Os testes verificam preparação reproduzível, busca, URLs, deduplicação, associações ambíguas, polígonos com buracos, multipolígonos, destaque de construções, normalização de endereços, números e complementos, cidades divergentes, ruas incompatíveis, travessia de vias, números/CEPs conflitantes e regressão do cadastro de pousada sem rua antes vinculado ao centro.
+
+## Conteúdo histórico e turístico
+
+Os cinco locais do centro têm fichas ao clicar na lista, nos marcadores do mapa ou nos modelos da matriz e prefeitura. O painel permite alternar o local, consultar fontes externas e fechar com Escape. Em telas pequenas, a ficha ocupa a parte inferior e a câmera enquadra o local acima dela.
+
+O conteúdo editorial fica em `src/city/placeContent.ts`, indexado pelos IDs de `public/data/landmarks.json`. O componente reutilizável está em `src/components/PlaceDetails.tsx`. As referências municipais estão vinculadas em cada ficha. Datas de construção divergentes, a história ainda não confirmada da Praça dos Expedicionários e a equivalência entre Praça da Matriz e Praça 1812 são indicadas explicitamente. Os textos não confirmam horários, acessibilidade ou acesso ao interior dos prédios.
+
+## Desenvolvimento local
 
 ```powershell
 npm install

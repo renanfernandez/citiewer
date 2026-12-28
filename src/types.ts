@@ -18,6 +18,12 @@ export interface BuildingProperties {
   modelKind?: "matriz" | "prefeitura";
   modelDetails?: string;
   referenceUrl?: string;
+  address?: {
+    street: string;
+    houseNumber: string;
+    postcode: string;
+    source: string;
+  };
 }
 export type Buildings = FeatureCollection<
   Polygon | MultiPolygon,
@@ -25,7 +31,13 @@ export type Buildings = FeatureCollection<
 >;
 export type Context = FeatureCollection<
   Geometry,
-  { kind: string; name: string; class: string; width: number }
+  {
+    kind: string;
+    name: string;
+    class: string;
+    width: number;
+    aliases?: string[];
+  }
 >;
 export type Surfaces = FeatureCollection<
   Polygon | MultiPolygon,

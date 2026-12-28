@@ -1,6 +1,7 @@
 """Prepare the downloaded geographic data; never fetch data at runtime."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -10,6 +11,7 @@ DEST = ROOT / "public" / "data"
 DEST.mkdir(parents=True, exist_ok=True)
 osm = ET.parse(SOURCE / "santa-isabel-osm.osm").getroot()
 nodes = {e.attrib["id"]: [float(e.attrib["lon"]), float(e.attrib["lat"])] for e in osm.findall("node")}
+osm_tags = {f"{e.tag[0]}{e.attrib['id']}": {t.attrib['k']: t.attrib['v'] for t in e.findall('tag')} for e in osm if 'id' in e.attrib}
 ways = []
 landmarks = []
 for e in osm:
@@ -20,7 +22,11 @@ for e in osm:
         if kind:
             road_class = tags.get("highway", "")
             width = {"primary": 12, "primary_link": 8, "tertiary": 9, "residential": 6, "service": 4, "footway": 2, "steps": 2, "pedestrian": 4}.get(road_class, 5)
-            ways.append({"type": "Feature", "id": int(e.attrib["id"]), "properties": {"kind": kind, "name": tags.get("name", ""), "class": road_class, "width": width}, "geometry": {"type": "Polygon" if kind in ("park", "wood") and coords[0] == coords[-1] else "LineString", "coordinates": [coords] if kind in ("park", "wood") and coords[0] == coords[-1] else coords}})
+            properties = {"kind": kind, "name": tags.get("name", ""), "class": road_class, "width": width}
+            aliases = [alias.strip() for key in ("alt_name", "official_name", "short_name", "old_name") for alias in tags.get(key, "").split(";") if alias.strip()]
+            if aliases:
+                properties["aliases"] = sorted(set(aliases))
+            ways.append({"type": "Feature", "id": int(e.attrib["id"]), "properties": properties, "geometry": {"type": "Polygon" if kind in ("park", "wood") and coords[0] == coords[-1] else "LineString", "coordinates": [coords] if kind in ("park", "wood") and coords[0] == coords[-1] else coords}})
     name = tags.get("name", "")
     if name in ["Paróquia Santa Isabel", "Prefeitura Municipal de Santa Isabel", "Praça da Bandeira", "Praça dos Expedicionários", "Praca da Igreja Matriz de Santa Isabel"] and (tags.get("leisure") == "park" or tags.get("amenity") in ("townhall", "place_of_worship")):
         ring = coords[:-1] if coords and coords[0] == coords[-1] else coords
@@ -36,6 +42,14 @@ for i, f in enumerate(buildings["features"]):
     category = p.get("subtype", "residential")
     height = 14 if category == "religious" else 7 if category == "industrial" else levels * 3.1
     f["properties"] = {"name": (p.get("names") or {}).get("primary", ""), "height": height, "levels": levels, "estimated": True, "category": category, "seed": seed, "source": p["sources"][0]["dataset"]}
+    for source in p.get("sources", []):
+        if source.get("dataset") != "OpenStreetMap":
+            continue
+        record = re.match(r"([nwr]\d+)", source.get("record_id", ""))
+        tags = osm_tags.get(record.group(1), {}) if record else {}
+        if tags.get("addr:street"):
+            f["properties"]["address"] = {"street": tags["addr:street"], "houseNumber": tags.get("addr:housenumber", ""), "postcode": tags.get("addr:postcode", ""), "source": "OpenStreetMap"}
+            break
     f["id"] = i
 
 def compact(obj):

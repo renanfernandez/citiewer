@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,10 +20,21 @@ import {
   X,
   CarFront,
   Mountain,
+  Store,
 } from "lucide-react";
 import { CityMap, type MapHandle } from "./city/CityMap";
 import { loadTerrain } from "./city/terrain";
-import { LANDMARK_DEFINITIONS } from "./city/landmarks/registry";
+import { MODEL_PLACE_IDS } from "./city/placeContent";
+import { PlaceDetails } from "./components/PlaceDetails";
+import { BusinessExplorer } from "./components/BusinessExplorer";
+import { BusinessDetails } from "./components/BusinessDetails";
+import { useBusinesses } from "./hooks/useBusinesses";
+import { filterBusinesses, type Business } from "./city/businesses";
+import {
+  analyzeBusinessBuildings,
+  type AssociationIssue,
+  type BusinessBuilding,
+} from "./city/businessBuildings";
 import type {
   BuildingProperties,
   CityData,
@@ -40,6 +51,8 @@ const INITIAL_OPTIONS: ViewOptions = {
   afternoon: false,
 };
 const number = new Intl.NumberFormat("pt-BR");
+const NO_BUSINESSES: Business[] = [];
+const NO_BUILDINGS: number[] = [];
 
 function Toggle({
   label,
@@ -79,12 +92,74 @@ export default function App() {
     traffic: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   }));
   const [aerial, setAerial] = useState(false);
-  const [activePlace, setActivePlace] = useState<string | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<Landmark | null>(null);
+  const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(
+    null,
+  );
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [businessBuildingScope, setBusinessBuildingScope] = useState<
+    number | null
+  >(null);
+  const [businessEnabled, setBusinessEnabled] = useState(true);
+  const [businessQuery, setBusinessQuery] = useState("");
+  const [businessCategory, setBusinessCategory] = useState("all");
+  const {
+    data: businessData,
+    error: businessError,
+    retry: retryBusinesses,
+  } = useBusinesses();
+  const filteredBusinesses = useMemo(
+    () =>
+      filterBusinesses(
+        businessData?.places ?? NO_BUSINESSES,
+        businessQuery,
+        businessCategory,
+      ),
+    [businessData, businessQuery, businessCategory],
+  );
+  const businessAssociations = useMemo(
+    () =>
+      data && businessData
+        ? analyzeBusinessBuildings(
+            businessData.places,
+            data.buildings,
+            data.context,
+          )
+        : {
+            matches: new Map<string, BusinessBuilding>(),
+            issues: new Map<string, AssociationIssue>(),
+          },
+    [data, businessData],
+  );
+  const businessBuildings = businessAssociations.matches;
+  const businessBuildingIds = useMemo(
+    () => [
+      ...new Set<number>(
+        filteredBusinesses.flatMap((place) => {
+          const match = businessBuildings.get(place.id);
+          return match ? [match.buildingId] : [];
+        }),
+      ),
+    ],
+    [filteredBusinesses, businessBuildings],
+  );
+  const catalogResults = useMemo(
+    () =>
+      businessBuildingScope === null
+        ? filteredBusinesses
+        : filteredBusinesses.filter(
+            (place) =>
+              businessBuildings.get(place.id)?.buildingId ===
+              businessBuildingScope,
+          ),
+    [filteredBusinesses, businessBuildings, businessBuildingScope],
+  );
   const [selected, setSelected] = useState<BuildingProperties | null>(null);
   const [showInfo, setShowInfo] = useState(false);
   const [layersOpen, setLayersOpen] = useState(true);
   const map = useRef<MapHandle>(null);
   const about = useRef<HTMLElement>(null);
+  const placeOpener = useRef<HTMLElement | null>(null);
   const ready = useCallback((result: CityStats) => setStats(result), []);
   const reportError = useCallback((message: string) => setError(message), []);
 
@@ -145,6 +220,10 @@ export default function App() {
       if (event.key === "Escape") {
         setShowInfo(false);
         setSelected(null);
+        setSelectedPlace(null);
+        setSelectedBusiness(null);
+        setCatalogOpen(false);
+        setBusinessBuildingScope(null);
       }
     };
     window.addEventListener("keydown", dismiss);
@@ -155,15 +234,88 @@ export default function App() {
     setOptions((previous) => ({ ...previous, [key]: !previous[key] }));
   const reset = () => {
     setAerial(false);
-    setActivePlace(null);
+    setSelectedPlace(null);
     setSelected(null);
+    setSelectedBusiness(null);
+    setCatalogOpen(false);
+    setBusinessQuery("");
+    setBusinessCategory("all");
+    setBusinessBuildingScope(null);
     map.current?.reset();
   };
   const focus = (place: Landmark) => {
-    setActivePlace(place.id);
+    if (!selectedPlace)
+      placeOpener.current = document.activeElement as HTMLElement | null;
+    setSelectedPlace(place);
+    setSelectedBusiness(null);
+    setCatalogOpen(false);
+    setBusinessBuildingScope(null);
     setAerial(false);
     setSelected(null);
     map.current?.focus(place);
+  };
+  const selectBusiness = (place: Business) => {
+    if (!selectedBusiness)
+      placeOpener.current = document.activeElement as HTMLElement | null;
+    setSelectedBusiness(place);
+    setSelectedPlace(null);
+    setSelected(null);
+    setCatalogOpen(true);
+    setBusinessEnabled(true);
+    const match = businessBuildings.get(place.id);
+    if (match) {
+      setAerial(false);
+      map.current?.focusBusiness({ ...place, coordinates: match.center });
+    }
+  };
+  const toggleCatalog = () => {
+    placeOpener.current = document.activeElement as HTMLElement | null;
+    setCatalogOpen((previous) => !previous);
+    setSelectedBusiness(null);
+    setSelectedPlace(null);
+    setSelected(null);
+    setBusinessEnabled(true);
+    setBusinessBuildingScope(null);
+  };
+  const openBusinessBuilding = (buildingId: number) => {
+    const local = filteredBusinesses.filter(
+      (place) => businessBuildings.get(place.id)?.buildingId === buildingId,
+    );
+    setBusinessBuildingScope(buildingId);
+    if (local.length === 1) {
+      selectBusiness(local[0]);
+      return;
+    }
+    placeOpener.current = document.activeElement as HTMLElement | null;
+    setSelectedBusiness(null);
+    setSelectedPlace(null);
+    setSelected(null);
+    setCatalogOpen(true);
+    setAerial(false);
+    const first = local[0];
+    if (first)
+      map.current?.focusBusiness({
+        ...first,
+        coordinates: businessBuildings.get(first.id)!.center,
+      });
+  };
+  const selectBuilding = (building: BuildingProperties | null) => {
+    const placeId = building?.modelKind
+      ? MODEL_PLACE_IDS[building.modelKind]
+      : undefined;
+    const place = placeId
+      ? data?.landmarks.find((item) => item.id === placeId)
+      : undefined;
+    if (place) {
+      focus(place);
+      return;
+    }
+    setSelected(building);
+    if (building) {
+      setSelectedPlace(null);
+      setSelectedBusiness(null);
+      setCatalogOpen(false);
+    }
   };
   const places =
     data?.landmarks
@@ -175,14 +327,29 @@ export default function App() {
       ) ?? [];
 
   return (
-    <main className={`app ${options.afternoon ? "afternoon" : ""}`}>
+    <main
+      className={`app ${options.afternoon ? "afternoon" : ""} ${selectedPlace || catalogOpen ? "has-place" : ""}`}
+    >
       {data && (
         <CityMap
           ref={map}
           data={data}
           options={options}
           onReady={ready}
-          onSelect={setSelected}
+          onSelect={selectBuilding}
+          onPlaceSelect={focus}
+          businessBuildingIds={
+            businessEnabled ? businessBuildingIds : NO_BUILDINGS
+          }
+          selectedBusinessBuildingId={
+            businessEnabled
+              ? selectedBusiness
+                ? (businessBuildings.get(selectedBusiness.id)?.buildingId ??
+                  null)
+                : businessBuildingScope
+              : null
+          }
+          onBusinessBuildingSelect={openBusinessBuilding}
           onError={reportError}
         />
       )}
@@ -211,10 +378,21 @@ export default function App() {
           <span className="header-divider" />
           23°19′ S &nbsp; 46°13′ O
         </div>
-        <button className="about-button" onClick={() => setShowInfo(true)}>
-          <Info size={16} />
-          Sobre a maquete
-        </button>
+        <div className="header-actions">
+          <button
+            className="catalog-toggle"
+            aria-label="Comércios e serviços"
+            aria-expanded={catalogOpen}
+            onClick={toggleCatalog}
+          >
+            <Store size={17} />
+            <span>Comércios e serviços</span>
+          </button>
+          <button className="about-button" onClick={() => setShowInfo(true)}>
+            <Info size={16} />
+            Sobre a maquete
+          </button>
+        </div>
       </header>
 
       <aside className="explore-panel">
@@ -246,7 +424,7 @@ export default function App() {
           {places.map((place, index) => (
             <button
               key={place.id}
-              className={`place-button ${activePlace === place.id ? "active" : ""}`}
+              className={`place-button ${selectedPlace?.id === place.id ? "active" : ""}`}
               onClick={() => focus(place)}
               disabled={!stats}
             >
@@ -261,15 +439,11 @@ export default function App() {
                   )}
                 </strong>
                 <small>
-                  {LANDMARK_DEFINITIONS.some(
-                    (model) => model.placeName === place.name,
-                  )
-                    ? "Modelo 3D de referência"
-                    : place.category === "Igreja"
-                      ? "História & patrimônio"
-                      : place.category === "Praça"
-                        ? "Encontros & natureza"
-                        : "Vida da cidade"}
+                  {place.category === "Igreja"
+                    ? "História & patrimônio"
+                    : place.category === "Praça"
+                      ? "Encontros & natureza"
+                      : "Vida da cidade"}
                 </small>
               </span>
               <ArrowUpRight size={15} />
@@ -285,6 +459,58 @@ export default function App() {
           GEOGRAFIA REAL. UM OLHAR ILUSTRADO.
         </div>
       </aside>
+
+      {selectedPlace && (
+        <PlaceDetails
+          place={selectedPlace}
+          places={places}
+          onSelect={focus}
+          returnFocusTo={placeOpener.current}
+          onClose={() => setSelectedPlace(null)}
+        />
+      )}
+
+      {catalogOpen &&
+        (selectedBusiness ? (
+          <BusinessDetails
+            place={selectedBusiness}
+            association={businessBuildings.get(selectedBusiness.id)}
+            associationIssue={businessAssociations.issues.get(
+              selectedBusiness.id,
+            )}
+            release={businessData?.release ?? ""}
+            returnFocusTo={placeOpener.current}
+            onBack={() => setSelectedBusiness(null)}
+            onClose={() => {
+              setSelectedBusiness(null);
+              setCatalogOpen(false);
+              setBusinessBuildingScope(null);
+            }}
+          />
+        ) : (
+          <BusinessExplorer
+            places={businessData?.places ?? NO_BUSINESSES}
+            results={catalogResults}
+            query={businessQuery}
+            category={businessCategory}
+            enabled={businessEnabled}
+            buildingScoped={businessBuildingScope !== null}
+            onClearBuilding={() => setBusinessBuildingScope(null)}
+            associatedCount={businessBuildings.size}
+            loading={!businessData}
+            error={businessError}
+            onRetry={retryBusinesses}
+            onQuery={setBusinessQuery}
+            onCategory={setBusinessCategory}
+            onEnabled={setBusinessEnabled}
+            onSelect={selectBusiness}
+            onClose={() => {
+              setCatalogOpen(false);
+              setBusinessBuildingScope(null);
+            }}
+            returnFocusTo={placeOpener.current}
+          />
+        ))}
 
       <div className="view-controls">
         <div className="view-tabs" aria-label="Modo de visualização">
@@ -381,6 +607,15 @@ export default function App() {
         {layersOpen && (
           <>
             <div className="layer-options">
+              <Toggle
+                label="Comércios e serviços"
+                active={businessEnabled}
+                icon={Store}
+                onChange={() => {
+                  setBusinessEnabled((value) => !value);
+                  setSelectedBusiness(null);
+                }}
+              />
               <Toggle
                 label="Construções"
                 active={options.buildings}

@@ -20,6 +20,7 @@ import { resolveLandmarkPlacements } from "./landmarks/registry";
 import { applyMapLook, surfaceGrain } from "./mapAppearance";
 import { addSurfaceLayers } from "./surfaceLayers";
 import { CameraNavigation, NAVIGATION_OPTIONS } from "./navigation";
+import type { Business } from "./businesses";
 
 export interface MapHandle {
   reset: () => void;
@@ -28,17 +29,32 @@ export interface MapHandle {
   north: () => void;
   aerial: (enabled: boolean) => void;
   focus: (place: Landmark) => void;
+  focusBusiness: (place: Business) => void;
 }
 interface Props {
   data: CityData;
   options: ViewOptions;
   onReady: (stats: CityStats) => void;
   onSelect: (building: BuildingProperties | null) => void;
+  onPlaceSelect: (place: Landmark) => void;
+  businessBuildingIds: number[];
+  selectedBusinessBuildingId: number | null;
+  onBusinessBuildingSelect: (buildingId: number) => void;
   onError: (message: string) => void;
 }
 
 export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
-  { data, options, onReady, onSelect, onError },
+  {
+    data,
+    options,
+    onReady,
+    onSelect,
+    onPlaceSelect,
+    businessBuildingIds,
+    selectedBusinessBuildingId,
+    onBusinessBuildingSelect,
+    onError,
+  },
   ref,
 ) {
   const container = useRef<HTMLDivElement>(null);
@@ -46,8 +62,24 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
   const navigation = useRef<CameraNavigation | null>(null);
   const miniature = useRef<MiniatureLayer | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
-  const callbacks = useRef({ onReady, onSelect, onError });
-  callbacks.current = { onReady, onSelect, onError };
+  const callbacks = useRef({
+    onReady,
+    onSelect,
+    onPlaceSelect,
+    onBusinessBuildingSelect,
+    onError,
+  });
+  callbacks.current = {
+    onReady,
+    onSelect,
+    onPlaceSelect,
+    onBusinessBuildingSelect,
+    onError,
+  };
+  const currentBusinessBuildings = useRef(businessBuildingIds);
+  currentBusinessBuildings.current = businessBuildingIds;
+  const currentBusinessBuildingId = useRef(selectedBusinessBuildingId);
+  currentBusinessBuildingId.current = selectedBusinessBuildingId;
   const currentOptions = useRef(options);
   currentOptions.current = options;
   const placements = useMemo(
@@ -55,17 +87,38 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
     [data.buildings, data.landmarks],
   );
   const visit = useCallback(
-    (place: Landmark) => {
-      const model = placements.find(
-        (p) => p.definition.placeName === place.name,
-      );
+    (place: Pick<Landmark, "name" | "coordinates">, detailed = true) => {
+      const model = detailed
+        ? placements.find((p) => p.definition.placeName === place.name)
+        : undefined;
+      const compact =
+        (container.current?.clientWidth ?? window.innerWidth) <= 760;
+      const offset: [number, number] = compact
+        ? [
+            0,
+            -Math.min(
+              180,
+              (container.current?.clientHeight ?? window.innerHeight) * 0.22,
+            ),
+          ]
+        : model?.definition.kind === "matriz"
+          ? [0, 100]
+          : [0, 30];
       navigation.current?.transition(
         {
           center: model?.center ?? place.coordinates,
-          zoom: model?.definition.kind === "matriz" ? 18.8 : model ? 19.1 : 18,
-          pitch: model ? 60 : 62,
+          zoom: compact
+            ? model?.definition.kind === "matriz"
+              ? 18
+              : 18.2
+            : model?.definition.kind === "matriz"
+              ? 18.5
+              : model
+                ? 19.1
+                : 18,
+          pitch: compact ? 55 : model ? 60 : 62,
           bearing: model?.cameraBearing ?? -28,
-          offset: model?.definition.kind === "matriz" ? [0, 100] : [0, 30],
+          offset,
         },
         1800,
       );
@@ -98,6 +151,7 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
           1200,
         ),
       focus: visit,
+      focusBusiness: (place) => visit(place, false),
     }),
     [visit],
   );
@@ -177,6 +231,7 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
         customAttribution: [
           "© OpenStreetMap contributors",
           "Overture Maps · Google / Microsoft / OSM",
+          '<a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noreferrer">Locais: Overture Maps · fontes nas fichas</a>',
         ],
       }),
       "bottom-right",
@@ -307,6 +362,10 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
             "line-opacity": 0.9,
           },
         });
+        miniature.current.updateBusinesses(
+          currentBusinessBuildings.current,
+          currentBusinessBuildingId.current,
+        );
 
         for (const place of data.landmarks) {
           const button = document.createElement("button");
@@ -324,7 +383,10 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
             "Prefeitura Municipal",
           );
           button.append(dot, label);
-          button.addEventListener("click", () => visit(place));
+          button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            callbacks.current.onPlaceSelect(place);
+          });
           button.style.display = currentOptions.current.labels ? "" : "none";
           const marker = new maplibregl.Marker({
             element: button,
@@ -352,6 +414,15 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
           const feature = instance.queryRenderedFeatures(event.point, {
             layers: ["building-hit-area"],
           })[0];
+          if (
+            feature &&
+            !feature.properties.modelKind &&
+            currentBusinessBuildings.current.includes(Number(feature.id))
+          ) {
+            instance.setFilter("selected-building", ["==", ["id"], -1]);
+            callbacks.current.onBusinessBuildingSelect(Number(feature.id));
+            return;
+          }
           instance.setFilter("selected-building", [
             "==",
             ["id"],
@@ -391,6 +462,13 @@ export const CityMap = forwardRef<MapHandle, Props>(function CityMap(
       miniature.current = null;
     };
   }, [data, placements, visit]);
+
+  useEffect(() => {
+    miniature.current?.updateBusinesses(
+      businessBuildingIds,
+      selectedBusinessBuildingId,
+    );
+  }, [businessBuildingIds, selectedBusinessBuildingId, options.buildings]);
 
   useEffect(() => {
     miniature.current?.update(options);

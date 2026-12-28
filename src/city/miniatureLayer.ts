@@ -22,6 +22,7 @@ import {
 import { createMiniatureMaterial } from "./materials";
 import { synchronizeCamera } from "./camera";
 import { softenShadowShader } from "./shadows";
+import { BusinessHighlights } from "./businessLayer";
 
 const ORIGIN = maplibregl.MercatorCoordinate.fromLngLat(CENTER);
 const UNIT = ORIGIN.meterInMercatorCoordinateUnits();
@@ -188,6 +189,7 @@ export class MiniatureLayer implements maplibregl.CustomLayerInterface {
   private camera = new THREE.PerspectiveCamera();
   private combinedMatrix = new THREE.Matrix4();
   private city = new THREE.Group();
+  private businessHighlights = new BusinessHighlights();
   private vegetation = new THREE.Group();
   private cars?: THREE.InstancedMesh;
   private routes: Route[] = [];
@@ -265,6 +267,7 @@ export class MiniatureLayer implements maplibregl.CustomLayerInterface {
     this.sun.shadow.camera.updateProjectionMatrix();
     this.createBuildings();
     this.createLandmarks();
+    this.city.add(this.businessHighlights);
     this.createTrees();
     this.createTraffic();
     const terrainShadow = new THREE.PlaneGeometry(1900, 1900, 190, 190);
@@ -694,6 +697,16 @@ export class MiniatureLayer implements maplibregl.CustomLayerInterface {
     this.map.triggerRepaint();
   }
 
+  updateBusinesses(buildingIds: number[], selected: number | null) {
+    this.businessHighlights.updateBuildings(
+      this.data,
+      localPoint,
+      buildingIds,
+      selected,
+    );
+    this.map?.triggerRepaint();
+  }
+
   update(options: ViewOptions) {
     this.options = options;
     this.city.visible = options.buildings;
@@ -721,7 +734,7 @@ export class MiniatureLayer implements maplibregl.CustomLayerInterface {
 
   onRemove() {
     this.scene.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
+      if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
         object.geometry.dispose();
         (Array.isArray(object.material)
           ? object.material
